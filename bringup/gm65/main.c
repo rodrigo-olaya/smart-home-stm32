@@ -15,6 +15,11 @@
 //   D2 (PB8, approach)     after a scan: on for 1 s if the data was all digits,
 //                          3 quick blinks if it held anything else (garbage
 //                          usually means the wrong baud rate).
+//   PC13 again, after D2:  blinks once per class of terminator that followed the
+//                          digits, to show what the GM65 appends to a code:
+//                            1 blink  nothing (the code ended by 50 ms of silence)
+//                            2 blinks CR only        3 blinks LF only
+//                            4 blinks CR + LF
 //
 // Steps:
 //   1. Boot: all LEDs light for 0.3 s (firmware is alive).
@@ -132,6 +137,14 @@ static void blink_d2(int times) {
     }
 }
 
+static void blink_board(int times) {
+    board(0);
+    for (int i = 0; i < times; i++) {
+        board(1); delay_us(200000);
+        board(0); delay_us(200000);
+    }
+}
+
 int main(void) {
     RCC_AHB1ENR |= (1u << 0) | (1u << 1) | (1u << 2);   // GPIOA, GPIOB, GPIOC
     RCC_APB1ENR |= (1u << 0);                           // TIM2
@@ -171,8 +184,11 @@ int main(void) {
     d1(1);
 
     // Step 3: collect scan data. A scan ends at CR/LF, or after 50 ms of silence.
+    // The terminator bytes are noted (sawCR, sawLF) and reported on PC13 afterwards.
     uint8_t line[48];
     int len = 0;
+    int sawCR = 0;
+    int sawLF = 0;
     int key_was_up = 1;
 
     while (1) {
@@ -189,7 +205,18 @@ int main(void) {
         if (c < 0) {
             end = (len > 0);                            // silence after data
         } else if (c == '\r' || c == '\n') {
-            end = (len > 0);
+            if (len > 0) {
+                end = 1;
+                sawCR = (c == '\r');
+                sawLF = (c == '\n');
+                // The other half of CR+LF follows within a millisecond. Keep
+                // reading until the line goes quiet so it isn't missed.
+                int t;
+                while ((t = uart_getc(50000)) >= 0) {
+                    if (t == '\r') sawCR = 1;
+                    if (t == '\n') sawLF = 1;
+                }
+            }
         } else if (len < (int)sizeof line) {
             line[len++] = (uint8_t)c;
         }
@@ -201,7 +228,11 @@ int main(void) {
             }
             if (digits) { d2(1); delay_us(1000000); d2(0); }
             else        { blink_d2(3); }
+            delay_us(500000);
+            blink_board(sawCR && sawLF ? 4 : sawLF ? 3 : sawCR ? 2 : 1);
             len = 0;
+            sawCR = 0;
+            sawLF = 0;
         }
     }
 }

@@ -18,17 +18,44 @@ static uint8_t previousLen;             // 0 = nothing remembered
 
 static uint32_t triggerTick;
 static uint32_t listenTick;
+static uint32_t readingTick;
 static uint8_t triggerAttempts = 0;
 
 static uint8_t itemNotPresentAfterError = 0;
 
 static const uint8_t ack[ACK_LEN] = {02, 00, 00, 01, 00, 0x33, 0x31};
 
+void scannerOnBarcode(uint32_t nowMs) {
+    uint8_t repeatedBarcode = 1;
+
+    if (previousLen != currentLen) {
+        repeatedBarcode = 0;
+    }
+
+    for (int i = 0; i < currentLen; i++) {
+        if (previous[i] == current[i]) {
+            previous[i] = current[i];
+        }
+        else {
+            repeatedBarcode = 0;
+            previous[i] = current[i];
+        }
+    }
+    previousLen = currentLen;
+    if (repeatedBarcode == 0) {
+        // readingTick = nowMs;
+        scannerSendBarcode(current, currentLen);
+    }
+    currentLen = 0;
+    barcodeScannerStateMachineState = Idle;
+}
+
 void scannerInit(void) {
     barcodeScannerStateMachineState = Idle;
     currentLen = 0;
     previousLen = 0;
     triggerAttempts = 0;
+    itemNotPresentAfterError = 0;
 }
 void scannerUpdate(uint8_t present, uint32_t nowMs) {
     if (present == 1 && barcodeScannerStateMachineState == Idle) {
@@ -43,6 +70,7 @@ void scannerUpdate(uint8_t present, uint32_t nowMs) {
             if (triggerAttempts <= SCANNER_MAX_RETRIES) {
                 scannerSendTrigger();
                 triggerAttempts++;
+                triggerTick = nowMs;
             }
             else {
                 barcodeScannerStateMachineState = Error;
@@ -55,7 +83,9 @@ void scannerUpdate(uint8_t present, uint32_t nowMs) {
     }
     else if (barcodeScannerStateMachineState == Error && present == 1 && itemNotPresentAfterError == 1 ) {
         itemNotPresentAfterError = 0;
-        barcodeScannerStateMachineState = Listening;
+        barcodeScannerStateMachineState = WaitingForAck;
+        scannerSendTrigger();
+        triggerAttempts = 0;
     }
     else if (present == 1 &&
         barcodeScannerStateMachineState == Listening &&
@@ -65,20 +95,31 @@ void scannerUpdate(uint8_t present, uint32_t nowMs) {
             triggerTick = nowMs;
             triggerAttempts++;
     }
+
+    else if (barcodeScannerStateMachineState == Reading && nowMs - readingTick > SCANNER_END_SILENCE_MS) {
+        scannerOnBarcode(nowMs);
+    }
+
+    else if (present == 0 && barcodeScannerStateMachineState != Reading) {
+        barcodeScannerStateMachineState = Idle;
+        previousLen = 0;
+    }
 }
 void scannerOnByte(uint8_t byte, uint32_t nowMs) {
 
     if (barcodeScannerStateMachineState == WaitingForAck) {
-        if (currentLen <= ACK_LEN) {
+        if (currentLen < ACK_LEN - 1) {
             current[currentLen] = byte;
             currentLen++;
         }
         else {
+            current[currentLen] = byte;
+            currentLen++;
             uint8_t acked = 0;
             for (int i = 0; i < ACK_LEN; i++) {
                 if (current[i] == ack[i]) {
                     acked = 1;
-                    triggerAttempts = 0;
+                    // triggerAttempts = 0;
                     continue;
                 }
                 else {
@@ -95,35 +136,21 @@ void scannerOnByte(uint8_t byte, uint32_t nowMs) {
         }
         return;
     }
-    // barcodeScannerStateMachineState = Reading;
+
+    if (barcodeScannerStateMachineState == Listening || barcodeScannerStateMachineState == Reading) {
+        barcodeScannerStateMachineState = Reading;
+    } else {
+        return;
+    }
+
     if (byte == '\r') {
-        current[currentLen] = byte;
-        currentLen++;
-
-        if (currentLen != previousLen) {
-            // we good
-
-        }
-
-        for (int i = 0; i < currentLen; i++) {
-            if (previous[i] == current[i]) {
-                if (previous[i] == '\r') {
-                    // back to listening
-                    barcodeScannerStateMachineState = Listening;
-                }
-            }
-            else {
-                // we good
-                barcodeScannerStateMachineState = Listening;
-            }
-            previous[i] = current[i];
-        }
-        previousLen = currentLen;
+        scannerOnBarcode(nowMs);
         
     } else {
         if (currentLen < MAX_CODE_LEN) {
             current[currentLen] = byte;
             currentLen++;
+            readingTick = nowMs;
         }
     }
 }

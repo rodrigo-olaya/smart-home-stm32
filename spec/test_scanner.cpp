@@ -131,13 +131,14 @@ TEST(Scanner, signals_error_after_all_retries_fail) {
     LONGS_EQUAL(1, fakeErrorCount());
 }
 
-// Error goes to Idle, and Idle sees the item, so a new attempt starts
-TEST(Scanner, starts_over_after_error_if_item_still_present) {
+// After an error the user must step away: no retries and no repeated error while the item stays
+TEST(Scanner, does_not_retry_after_error_while_item_stays) {
     itemArrives();
     runUntilError();
-    advance(2);
+    advance(SCANNER_LISTEN_TIMEOUT_MS * 2);
 
-    LONGS_EQUAL(2 + SCANNER_MAX_RETRIES, fakeTriggerCount());
+    LONGS_EQUAL(1 + SCANNER_MAX_RETRIES, fakeTriggerCount());
+    LONGS_EQUAL(1, fakeErrorCount());
 }
 
 // Error falls back to Idle, so there is nothing more to do once the item is gone
@@ -202,6 +203,7 @@ TEST(Scanner, stops_when_item_leaves_while_listening) {
 
 // ---------------------------------------------------------------- Reading
 
+// The GM65 is configured (bringup/gm65cfg) to end every code with a lone CR
 TEST(Scanner, sends_barcode_ended_by_carriage_return) {
     startListening();
     receive("012345678905\r");
@@ -210,24 +212,7 @@ TEST(Scanner, sends_barcode_ended_by_carriage_return) {
     STRCMP_EQUAL("012345678905", fakeBarcode(0));
 }
 
-TEST(Scanner, sends_barcode_ended_by_line_feed) {
-    startListening();
-    receive("012345678905\n");
-
-    LONGS_EQUAL(1, fakeBarcodeCount());
-    STRCMP_EQUAL("012345678905", fakeBarcode(0));
-}
-
-// The second terminator byte must not produce a second, empty barcode
-TEST(Scanner, treats_crlf_as_one_terminator) {
-    startListening();
-    receive("012345\r\n");
-    advance(SCANNER_END_SILENCE_MS + 1);
-
-    LONGS_EQUAL(1, fakeBarcodeCount());
-    STRCMP_EQUAL("012345", fakeBarcode(0));
-}
-
+// Fallback in case the tail setting is ever lost: no terminator, the code just stops
 TEST(Scanner, sends_barcode_ended_by_silence) {
     startListening();
     receive("012345");
@@ -329,8 +314,10 @@ TEST(Scanner, sends_same_barcode_again_after_item_leaves) {
     LONGS_EQUAL(2, fakeBarcodeCount());
 }
 
-// The item left during the read, so the next one is a new item
-TEST(Scanner, forgets_barcode_when_item_left_during_the_read) {
+// Item A leaves mid-read but its code is still sent; item B then reads the same
+// digits and must be sent too, because the memory of the last code was cleared
+// when A left.
+TEST(Scanner, sends_same_code_for_new_item_after_first_item_left_mid_read) {
     startListening();
     receive("11");
     itemLeaves();
