@@ -9,9 +9,16 @@
 //   zone 0x000D bits 1:0 = 00   output through the serial port (UART)
 //   zone 0x0060 bit 0    = 1    add a tail to every code ...
 //   zone 0x0060 bits 6:5 = 00   ... and the tail is CR (0x0D) only
+//   zone 0x0000 bits 1:0 = 01   scan mode = command triggered (the factory default
+//                               is 10, continuous): it only scans after the start
+//                               command, which the firmware sends when sonar sees an item
+//   zone 0x0005         = 00    no wait between two reads (factory default is 1 s, during
+//                               which the module may ignore the next start command)
+//   zone 0x0006         = 20    a start command scans for at most 2 s (factory default
+//                               is 5 s, and the module can't be told to stop sooner)
 //
 // and saves the result to the module's EEPROM (command 09). All other bits in
-// those two bytes are left as they were (read, change, write, read back).
+// those bytes are left as they were (read, change, write, read back).
 //
 // Wiring and UART: same as bringup/gm65 (USART1, 9600 8N1, PA9 TX, PA10 RX).
 //
@@ -25,7 +32,8 @@
 //        4 blinks USB virtual serial port
 //   4. Writes both settings, reads them back, saves.
 //   5. Done: D1 and D2 both on, steadily, PC13 off. D1 = interface verified as
-//      UART, D2 = tail verified as CR, and the save was acknowledged.
+//      UART, D2 = tail verified as CR, and the scan mode and the save were verified
+//      and acknowledged (a failure there shows as a blink code instead).
 //      If a step fails, PC13 blinks the number of the FIRST step that failed,
 //      pauses for 2 s, and repeats forever (D1 and D2 show what had passed):
 //        1  write of the interface byte got no good reply
@@ -34,6 +42,11 @@
 //        4  write of the tail byte got no good reply
 //        5  read-back of the tail byte missing or different
 //        6  save to EEPROM got no good reply
+//        7  read of the scan-mode byte got no good reply
+//        8  write of the scan-mode byte got no good reply
+//        9  read-back of the scan-mode byte missing or different
+//       10  write or read-back of the read-interval byte failed
+//       11  write or read-back of the single-read-time byte failed
 //
 // Frames follow the manual, sections 8.2 to 8.4: 7E 00 <type> <len> <addr hi>
 // <addr lo> <data> <crc hi> <crc lo>. The CRC (CRC-CCITT, polynomial 0x1021,
@@ -77,6 +90,10 @@
 
 #define ZONE_INTERFACE 0x000D       // bits 1:0 = output interface
 #define ZONE_TAIL      0x0060       // bit 0 = add tail, bits 6:5 = tail type
+#define ZONE_MODE      0x0000       // bits 1:0 = scan mode (01 = command triggered)
+#define ZONE_INTERVAL  0x0005       // whole byte = wait between two reads, 0.1 s units
+#define ZONE_READ_TIME 0x0006       // whole byte = longest scan per start command, 0.1 s units
+#define READ_TIME_VALUE 20          // 2.0 s (keep SCANNER_LISTEN_TIMEOUT_MS above this)
 
 #define TYPE_READ  0x07
 #define TYPE_WRITE 0x08
@@ -267,7 +284,35 @@ int main(void) {
         }
     }
 
-    // 4c. Save both to EEPROM
+    // 4c. Scan mode: bits 1:0 = 01 (command triggered), the other bits unchanged
+    uint8_t mode;
+    uint8_t mode_got = 0xFF;
+    if (!zone_read(ZONE_MODE, &mode)) {
+        if (!step) step = 7;
+    } else {
+        uint8_t mode_want = (uint8_t)((mode & ~0x03) | 0x01);
+        if (!zone_write(ZONE_MODE, mode_want)) {
+            if (!step) step = 8;
+        } else if (!zone_read(ZONE_MODE, &mode_got) || mode_got != mode_want) {
+            if (!step) step = 9;
+        }
+    }
+
+    // 4d. Read interval: the whole byte = 0 (no wait between reads)
+    uint8_t interval_got = 0xFF;
+    if (!zone_write(ZONE_INTERVAL, 0x00) ||
+        !zone_read(ZONE_INTERVAL, &interval_got) || interval_got != 0x00) {
+        if (!step) step = 10;
+    }
+
+    // 4e. Single read time: the whole byte = 2.0 s
+    uint8_t read_time_got = 0xFF;
+    if (!zone_write(ZONE_READ_TIME, READ_TIME_VALUE) ||
+        !zone_read(ZONE_READ_TIME, &read_time_got) || read_time_got != READ_TIME_VALUE) {
+        if (!step) step = 11;
+    }
+
+    // 4f. Save everything to EEPROM
     if (!zone_save() && !step) step = 6;
 
     // 5. Done, or blink the failing step number

@@ -5,7 +5,7 @@
 #include "../registers.h"
 #include "../gpio/gpio.h"
 
-#define UART_BUF_MAX 50
+#define UART_BUF_MAX 64
 
 typedef struct {
     volatile uint32_t SR;

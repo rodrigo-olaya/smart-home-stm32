@@ -3,8 +3,8 @@
 
 #define SCANNER_MAX_RETRIES 3
 #define SCANNER_ACK_TIMEOUT_MS 200
-#define SCANNER_LISTEN_TIMEOUT_MS 30000
-#define SCANNER_END_SILENCE_MS 30000
+#define SCANNER_LISTEN_TIMEOUT_MS 2500   // just above the GM65's single read time (gm65cfg: 2 s)
+#define SCANNER_END_SILENCE_MS 50
 
 #define MAX_CODE_LEN 48
 
