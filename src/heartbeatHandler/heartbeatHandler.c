@@ -3,11 +3,11 @@
 volatile uint32_t lastHeartbeat;
 
 void handleHeartbeat() {
-    uartTxEnqueue(0xAA);
-    uartTxEnqueue(0x01);
-    uartTxEnqueue('H');
-    uartTxEnqueue('B');
-    uartTxEnqueue('H');
-    uartTxEnqueue('B');
+    uartTxEnqueue(&uart2, 0xAA);
+    uartTxEnqueue(&uart2, 0x01);
+    uartTxEnqueue(&uart2, 'H');
+    uartTxEnqueue(&uart2, 'B');
+    uartTxEnqueue(&uart2, 'H');
+    uartTxEnqueue(&uart2, 'B');
     lastHeartbeat = tick;
 }   

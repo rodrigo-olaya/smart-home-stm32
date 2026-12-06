@@ -10,11 +10,11 @@ typedef enum {
 
 static barcodeScannerStateMachineState_t barcodeScannerStateMachineState;
 
-static uint8_t current[MAX_CODE_LEN];   // code being collected
-static uint8_t currentLen;              // bytes collected so far
+static uint8_t current[MAX_CODE_LEN];
+static uint8_t currentLen;
 
-static uint8_t previous[MAX_CODE_LEN];  // last code sent to the Pi
-static uint8_t previousLen;             // 0 = nothing remembered
+static uint8_t previous[MAX_CODE_LEN];
+static uint8_t previousLen;
 
 static uint32_t triggerTick;
 static uint32_t listenTick;
@@ -25,7 +25,7 @@ static uint8_t itemNotPresentAfterError = 0;
 
 static const uint8_t ack[ACK_LEN] = {02, 00, 00, 01, 00, 0x33, 0x31};
 
-void scannerOnBarcode(uint32_t nowMs) {
+static void scannerOnBarcode(uint32_t nowMs) {
     uint8_t repeatedBarcode = 1;
 
     if (previousLen != currentLen) {
@@ -43,7 +43,6 @@ void scannerOnBarcode(uint32_t nowMs) {
     }
     previousLen = currentLen;
     if (repeatedBarcode == 0) {
-        // readingTick = nowMs;
         scannerSendBarcode(current, currentLen);
     }
     currentLen = 0;
@@ -77,7 +76,6 @@ void scannerUpdate(uint8_t present, uint32_t nowMs) {
                 scannerSignalError();
             }
     }
-    // else if (present == 1 && barcodeScannerStateMachineState == WaitingForAck)
     else if (barcodeScannerStateMachineState == Error && present == 0) {
         itemNotPresentAfterError = 1;
     }
@@ -119,7 +117,6 @@ void scannerOnByte(uint8_t byte, uint32_t nowMs) {
             for (int i = 0; i < ACK_LEN; i++) {
                 if (current[i] == ack[i]) {
                     acked = 1;
-                    // triggerAttempts = 0;
                     continue;
                 }
                 else {

@@ -23,6 +23,16 @@ typedef struct {
 	uint8_t tail;
 } Circular_Buffer_t;
 
+typedef struct {
+    Circular_Buffer_t uartTxBuffer;
+    Circular_Buffer_t uartRxBuffer;
+    USART_RegDef_t *port;
+} uart_t;
+
+extern uart_t uart1;
+extern uart_t uart2;
+
+#define pUSART1 ((USART_RegDef_t *)0x40011000)
 #define pUSART2 ((USART_RegDef_t *)0x40004400)
 // #define pRCC    ((RCC_RegDef_t *)0x40023800)
 // #define pGPIOA  ((GPIO_RegDef_t *)0x40020000)
@@ -59,13 +69,13 @@ void uartInit();
 
 // int uartSendByte(uint8_t byteToSend);
 
-int uartTxEnqueue(uint8_t byteToEnqueue);
+int uartTxEnqueue(uart_t *uart, uint8_t byteToEnqueue);
 
-int16_t uartTxDequeue();
+int16_t uartTxDequeue(uart_t *uart);
 
-int uartRxEnqueue();
+int uartRxEnqueue(uart_t *uart);
 
-int16_t uartRxDequeue();
+int16_t uartRxDequeue(uart_t *uart);
 
 void uartISR();
 
