@@ -17,7 +17,7 @@ HOST_CXX = c++
 CPPUTEST = /usr/local/opt/cpputest
 
 # Firmware modules with no register access, so they build and run on the Mac
-TEST_SRCS = src/scanner/scanner.c src/frame/frame.c
+TEST_SRCS = src/scanner/scanner.c src/frame/frame.c src/presence/presence.c
 TEST_OBJS = $(patsubst src/%.c,build/%.o,$(TEST_SRCS))
 
 build/%.o: src/%.c
