@@ -16,10 +16,16 @@ HOST_CC = cc
 HOST_CXX = c++
 CPPUTEST = /usr/local/opt/cpputest
 
-test:
-	mkdir -p build
-	$(HOST_CC) -Wall -Isrc -c src/scanner/scanner.c -o build/scanner.o
-	$(HOST_CXX) -std=c++17 -Wall -Isrc -I$(CPPUTEST)/include spec/*.cpp build/scanner.o -L$(CPPUTEST)/lib -lCppUTest -lCppUTestExt -o build/tests
+# Firmware modules with no register access, so they build and run on the Mac
+TEST_SRCS = src/scanner/scanner.c src/frame/frame.c
+TEST_OBJS = $(patsubst src/%.c,build/%.o,$(TEST_SRCS))
+
+build/%.o: src/%.c
+	mkdir -p $(@D)
+	$(HOST_CC) -Wall -Isrc -c $< -o $@
+
+test: $(TEST_OBJS)
+	$(HOST_CXX) -std=c++17 -Wall -Isrc -I$(CPPUTEST)/include spec/*.cpp $(TEST_OBJS) -L$(CPPUTEST)/lib -lCppUTest -lCppUTestExt -o build/tests
 	./build/tests
 
 .PHONY: test
