@@ -14,8 +14,9 @@
     .word   exti_9_5_ISR 
     .word   0, 0, 0, 0 /* Positions 24-27 */
     .word   tim2Handler
-    .word   0, 0, 0, 0, 0, 0, 0, 0, 0 /* Positions 28-37 */
-    .word   uartISR
+    .word   0, 0, 0, 0, 0, 0, 0, 0 /* Positions 29-36 */
+    .word   uartISR /* Position 37: USART1 */
+    .word   uartISR /* Position 38: USART2 */
     .word   0
     .text
     .thumb_func

@@ -49,13 +49,19 @@ extern uart_t uart2;
 
 // #define RCC_AHB1ENR_GPIOA_EN 0
 #define RCC_APB1ENR_USART2_EN 17
+#define RCC_APB2ENR_USART1_EN 4
 
 #define GPIO_AF7 7
 #define GPIO_AF15 15
+#define GPIO_PULL_UP 1
 
 #define TX_PIN 2
 #define RX_PIN 3
 
+#define USART1_TX_PIN 9
+#define USART1_RX_PIN 10
+
+#define ISER1_UART1_POSITION 5
 #define ISER1_UART2_POSITION 6
 
 // enum {

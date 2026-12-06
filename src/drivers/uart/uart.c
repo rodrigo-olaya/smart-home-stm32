@@ -16,7 +16,18 @@ uart_t uart2 = { .port = pUSART2 };
 //     USART_RegDef_t *port;
 // } uart2_t;
 
+// The part of setup that is identical for every port: 9600 8N1, RX interrupt on
+static void uartEnable(uart_t *uart) {
+    uart->port->CR1 |= (1 << USART_CR1_RE); // Enable RE
+    uart->port->CR1 |= (1 << USART_CR1_TE); // Enable TE
+    uart->port->BRR |= (baudMantissa << 4) | baudFraction; //9600 baud
+    uart->port->CR1 |= (1 << USART_CR1_UE); // Enable UE
+
+    uart->port->CR1 |= (1 << USART_CR1_RXNEIE);
+}
+
 void uartInit() {
+    // USART2: Pi link on PA2 (TX) / PA3 (RX)
     pRCC->APB1ENR |= (1 << RCC_APB1ENR_USART2_EN);
 
     pGPIOA->MODER &= ~(3 << (TX_PIN * 2));
@@ -40,16 +51,30 @@ void uartInit() {
 
     *NVIC_ISER1 |= (1 << ISER1_UART2_POSITION);
 
-    uart2.port  = pUSART2;
+    uartEnable(&uart2);
 
-    uart2.port->CR1 |= (1 << USART_CR1_RE); // Enable RE
-    uart2.port->CR1 |= (1 << USART_CR1_TE); // Enable TE
-    uart2.port->BRR |= (baudMantissa << 4) | baudFraction; //9600 baud
-    uart2.port->CR1 |= (1 << USART_CR1_UE); // Enable UE
+    // USART1: GM65 scanner on PA9 (TX) / PA10 (RX). It is on APB2 and pins 8+ use AFR[1].
+    pRCC->APB2ENR |= (1 << RCC_APB2ENR_USART1_EN);
 
-    uart2.port->CR1 |= (1 << USART_CR1_RXNEIE);
+    pGPIOA->MODER &= ~(3 << (USART1_TX_PIN * 2));
+    pGPIOA->MODER &= ~(3 << (USART1_RX_PIN * 2));
 
+    pGPIOA->MODER |= (MODER_ALT_FUNC << (USART1_TX_PIN * 2));
+    pGPIOA->MODER |= (MODER_ALT_FUNC << (USART1_RX_PIN * 2));
 
+    pGPIOA->AFR[1] &= ~(GPIO_AF15 << ((USART1_TX_PIN - 8) * 4));
+    pGPIOA->AFR[1] &= ~(GPIO_AF15 << ((USART1_RX_PIN - 8) * 4));
+
+    pGPIOA->AFR[1] |= (GPIO_AF7 << ((USART1_TX_PIN - 8) * 4));
+    pGPIOA->AFR[1] |= (GPIO_AF7 << ((USART1_RX_PIN - 8) * 4));
+
+    // Pull-up on RX so the line idles high with the GM65 unplugged
+    pGPIOA->PUPDR &= ~(3 << (USART1_RX_PIN * 2));
+    pGPIOA->PUPDR |= (GPIO_PULL_UP << (USART1_RX_PIN * 2));
+
+    *NVIC_ISER1 |= (1 << ISER1_UART1_POSITION);
+
+    uartEnable(&uart1);
 }
 
 int uartTxEnqueue(uart_t *uart, uint8_t byteToEnqueue) {
